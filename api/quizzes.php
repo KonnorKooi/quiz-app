@@ -1,7 +1,8 @@
 <?php
-// Show all errors for debugging
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
+// Log errors instead of showing them to visitors
+ini_set('display_errors', 0);
+ini_set('display_startup_errors', 0);
+ini_set('log_errors', 1);
 error_reporting(E_ALL);
 
 header('Content-Type: application/json');
@@ -144,24 +145,8 @@ switch ($method) {
         }
         break;
         
-    case 'DELETE':
-        // Optional: Implement delete functionality to remove specific quizzes
-        // For simplicity, we're deleting all quizzes for the test user
-        $files = glob($storage_dir . "/{$userId}_*.json");
-        $count = 0;
-        
-        foreach ($files as $file) {
-            if (unlink($file)) {
-                $count++;
-            }
-        }
-        
-        echo json_encode([
-            'status' => 'success', 
-            'message' => $count
-        ]);
-        break;
-
+    // DELETE was removed: it wiped every quiz with no authentication.
+    // Old quizzes are archived automatically by cleanupOldFiles().
     default:
         http_response_code(405);
         echo json_encode(['status' => 'error', 'message' => 'Method not allowed']);
