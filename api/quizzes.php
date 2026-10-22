@@ -11,6 +11,9 @@ header('Content-Type: application/json');
 $storage_dir = __DIR__ . '/../quiz_files';
 $archive_dir = __DIR__ . '/../quiz_files_archive'; // Archive for old quizzes
 $max_age_days = 90; // Auto-archive files older than this (3 months)
+$max_request_bytes = 512 * 1024; // Largest real quiz is ~40 KB
+$max_active_quizzes = 300; // Refuse new quizzes once this many are active
+$allowed_types = ['regular', 'code'];
 
 // Create storage directory if it doesn't exist
 if (!file_exists($storage_dir)) {
@@ -59,6 +62,11 @@ switch ($method) {
     case 'POST':
         // Add a new quiz
         $input = file_get_contents('php://input');
+        if (strlen($input) > $max_request_bytes) {
+            http_response_code(413);
+            echo json_encode(['status' => 'error', 'message' => 'Quiz is too large']);
+            exit;
+        }
         $data = json_decode($input, true);
 
         if (!isset($data['title']) || !isset($data['type']) || !isset($data['data'])) {
@@ -67,24 +75,40 @@ switch ($method) {
             exit;
         }
 
+        if (!in_array($data['type'], $allowed_types, true) || !is_string($data['data'])) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => 'Invalid quiz type or data']);
+            exit;
+        }
+
         // Get the parsed quiz data to extract the title
         $quizData = json_decode($data['data'], true);
-        if (!$quizData || !isset($quizData['title'])) {
+        if (!$quizData || !isset($quizData['title']) || !is_string($quizData['title'])
+            || empty($quizData['questions']) || !is_array($quizData['questions'])) {
             http_response_code(400);
-            echo json_encode(['status' => 'error', 'message' => 'Invalid quiz data or missing title']);
+            echo json_encode(['status' => 'error', 'message' => 'Invalid quiz data, missing title or questions']);
             exit;
         }
 
         // Sanitize title for use in filename
-        $sanitizedTitle = sanitizeFilename($quizData['title']);
-        if (empty($sanitizedTitle)) {
-            $sanitizedTitle = 'untitled-quiz';
+        $baseTitle = sanitizeFilename($quizData['title']);
+        if (empty($baseTitle)) {
+            $baseTitle = 'untitled-quiz';
         }
-        
-        // Create filename based on user ID and sanitized title
-        $filename = "{$userId}_{$sanitizedTitle}.json";
-        $filepath = $storage_dir . '/' . $filename;
-        
+
+        // Anyone can submit, so never overwrite a different quiz that has the same title:
+        // the same content reuses its file, different content gets a numbered copy (title-2, title-3, ...)
+        $sanitizedTitle = $baseTitle;
+        $filepath = $storage_dir . "/{$userId}_{$sanitizedTitle}.json";
+        for ($n = 2; file_exists($filepath); $n++) {
+            $existingQuiz = json_decode(file_get_contents($filepath), true);
+            if ($existingQuiz && $existingQuiz['data'] === $data['data']) {
+                break;
+            }
+            $sanitizedTitle = "{$baseTitle}-{$n}";
+            $filepath = $storage_dir . "/{$userId}_{$sanitizedTitle}.json";
+        }
+
         $timestamp = time() * 1000; // JavaScript-style timestamp
         
         // Check if this quiz already exists (by filename)
@@ -92,8 +116,6 @@ switch ($method) {
             // Update the existing quiz with new timestamp
             $existingQuiz = json_decode(file_get_contents($filepath), true);
             $existingQuiz['timestamp'] = $timestamp; // Update last taken timestamp
-            $existingQuiz['data'] = $data['data']; // Update data in case it changed
-            $existingQuiz['type'] = $data['type']; // Update type in case it changed
 
             // Keep the original created timestamp if it exists, otherwise set it now
             if (!isset($existingQuiz['created'])) {
@@ -116,6 +138,12 @@ switch ($method) {
                 ]);
             }
         } else {
+            if (count(glob($storage_dir . "/*.json")) >= $max_active_quizzes) {
+                http_response_code(507);
+                echo json_encode(['status' => 'error', 'message' => 'Quiz storage is full']);
+                exit;
+            }
+
             // Create quiz data structure with title as ID
             $quizData = [
                 'id' => $sanitizedTitle,

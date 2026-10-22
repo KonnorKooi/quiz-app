@@ -22,7 +22,7 @@ quiz-app/
 ├── geological-quiz.js      # Geological timescale quiz (React)
 ├── geological-quiz-v2.js   # Cenozoic era quiz (React)
 ├── api/
-│   └── quizzes.php        # Quiz storage/retrieval API (GET public, POST behind nginx basic auth)
+│   └── quizzes.php        # Quiz storage/retrieval API (public; POST validated, never overwrites)
 ├── quiz_files/             # Active quiz cache (auto-created)
 ├── quiz_files_archive/     # Archived old quizzes (auto-created)
 ├── favicon.ico
