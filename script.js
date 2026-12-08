@@ -683,8 +683,13 @@ function triggerConfetti(intensity = 'medium') {
         ticks: 200
     };
 
+    // Render with WebGL when available, otherwise use canvas-confetti
+    const fire = (opts) => {
+        if (!(window.confettiGL && window.confettiGL(opts)) && window.confetti) window.confetti(opts);
+    };
+
     // Left side confetti (shooting right and slightly down)
-    confetti({
+    fire({
         ...defaults,
         origin: { x: 0, y: 0.5 },
         angle: 60,
@@ -692,7 +697,7 @@ function triggerConfetti(intensity = 'medium') {
     });
 
     // Right side confetti (shooting left and slightly down)
-    confetti({
+    fire({
         ...defaults,
         origin: { x: 1, y: 0.5 },
         angle: 120,
